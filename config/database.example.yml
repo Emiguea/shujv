@@ -1,6 +1,34 @@
 # Shujv Database Configuration
 # This file contains database connection configurations for different environments.
 # Supported adapters: mysql, mysql2, postgresql, pg, redis, sqlite3
+#
+# = SECURITY BEST PRACTICES =
+#
+# 1. NEVER hardcode plaintext passwords in this file
+# 2. Use environment variables (ERB syntax: <%= ENV['VAR'] %>)
+# 3. For MySQL/PostgreSQL CLI tools (mysqldump, mysql, pg_dump, psql):
+#    - Shujv automatically creates temporary secure credential files
+#    - These files are automatically deleted after use
+#    - Permissions are set to 0600 (read/write only by owner)
+#
+# 4. For enhanced security, consider using:
+#    - MySQL: ~/.my.cnf with [client] section (permissions: 0600)
+#    - PostgreSQL: ~/.pgpass file (permissions: 0600)
+#    - AWS Secrets Manager / HashiCorp Vault for production
+#
+# 5. This file (database.yml) should be added to .gitignore
+#
+# = MySQL .my.cnf Example (~/.my.cnf) =
+# [client]
+# user = your_username
+# password = your_secure_password
+# host = localhost
+# port = 3306
+#
+# = PostgreSQL .pgpass Example (~/.pgpass) =
+# hostname:port:database:username:password
+# localhost:5432:*:postgres:your_secure_password
+#
 
 default: &default
   adapter: postgresql
@@ -32,7 +60,7 @@ mysql_example:
   port: 3306
   database: shujv_mysql
   username: root
-  password: secret
+  password: <%= ENV['MYSQL_PASSWORD'] %>
   encoding: utf8mb4
 
 redis_example:

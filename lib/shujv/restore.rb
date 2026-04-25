@@ -288,30 +288,50 @@ module Shujv
     end
 
     def execute_mysql_sql(config, sql_file)
-      cmd = build_mysql_command(config, sql_file)
-      execute_restore_command(cmd)
+      needs_creds = config[:password] && !CredentialManager.check_home_credentials("mysql")
+
+      if needs_creds
+        CredentialManager.with_mysql_config(config) do |cnf_file|
+          cmd = build_mysql_command(config, sql_file, cnf_file)
+          execute_restore_command(cmd)
+        end
+      else
+        cmd = build_mysql_command(config, sql_file)
+        execute_restore_command(cmd)
+      end
     end
 
     def execute_postgresql_sql(config, sql_file)
-      cmd = build_psql_command(config, sql_file)
-      execute_restore_command(cmd)
+      needs_creds = config[:password] && !CredentialManager.check_home_credentials("postgresql")
+
+      if needs_creds
+        CredentialManager.with_pgpass_file(config) do
+          cmd = build_psql_command(config, sql_file)
+          execute_restore_command(cmd)
+        end
+      else
+        cmd = build_psql_command(config, sql_file)
+        execute_restore_command(cmd)
+      end
     end
 
-    def build_mysql_command(config, sql_file)
+    def build_mysql_command(config, sql_file, defaults_file = nil)
       cmd = ["mysql"]
-      cmd << "-h" << config[:host] if config[:host]
-      cmd << "-P" << config[:port].to_s if config[:port]
-      cmd << "-u" << config[:username] if config[:username]
-      cmd << "--password=#{config[:password]}" if config[:password]
+
+      if defaults_file
+        cmd << "--defaults-extra-file=#{defaults_file}"
+      else
+        cmd << "-h" << config[:host] if config[:host]
+        cmd << "-P" << config[:port].to_s if config[:port]
+        cmd << "-u" << config[:username] if config[:username]
+      end
+
       cmd << config[:database]
       cmd << "-e" << "source #{sql_file}"
       cmd
     end
 
     def build_psql_command(config, sql_file)
-      env = {}
-      env["PGPASSWORD"] = config[:password] if config[:password]
-
       cmd = ["psql"]
       cmd << "-h" << config[:host] if config[:host]
       cmd << "-p" << config[:port].to_s if config[:port]
@@ -320,7 +340,7 @@ module Shujv
       cmd << "-f" << sql_file
       cmd << "-q"
 
-      [env, cmd]
+      cmd
     end
 
     def execute_restore_command(cmd)

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "shujv/version"
+require_relative "shujv/credential_manager"
 require_relative "shujv/configuration"
 require_relative "shujv/database"
 require_relative "shujv/migration"

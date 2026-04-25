@@ -415,21 +415,44 @@ module Shujv
     end
 
     def dump_mysql_table(config, table, output_file)
-      cmd = build_mysqldump_command(config, table)
-      execute_dump_command(cmd, output_file)
+      needs_creds = config[:password] && !CredentialManager.check_home_credentials("mysql")
+
+      if needs_creds
+        CredentialManager.with_mysql_config(config) do |cnf_file|
+          cmd = build_mysqldump_command(config, table, cnf_file)
+          execute_dump_command(cmd, output_file)
+        end
+      else
+        cmd = build_mysqldump_command(config, table)
+        execute_dump_command(cmd, output_file)
+      end
     end
 
     def dump_postgresql_table(config, table, output_file)
-      cmd = build_pg_dump_command(config, table)
-      execute_dump_command(cmd, output_file)
+      needs_creds = config[:password] && !CredentialManager.check_home_credentials("postgresql")
+
+      if needs_creds
+        CredentialManager.with_pgpass_file(config) do
+          cmd = build_pg_dump_command(config, table)
+          execute_dump_command(cmd, output_file)
+        end
+      else
+        cmd = build_pg_dump_command(config, table)
+        execute_dump_command(cmd, output_file)
+      end
     end
 
-    def build_mysqldump_command(config, table)
+    def build_mysqldump_command(config, table, defaults_file = nil)
       cmd = ["mysqldump"]
-      cmd << "-h" << config[:host] if config[:host]
-      cmd << "-P" << config[:port].to_s if config[:port]
-      cmd << "-u" << config[:username] if config[:username]
-      cmd << "--password=#{config[:password]}" if config[:password]
+
+      if defaults_file
+        cmd << "--defaults-extra-file=#{defaults_file}"
+      else
+        cmd << "-h" << config[:host] if config[:host]
+        cmd << "-P" << config[:port].to_s if config[:port]
+        cmd << "-u" << config[:username] if config[:username]
+      end
+
       cmd << "--single-transaction"
       cmd << "--quick"
       cmd << config[:database]
@@ -438,9 +461,6 @@ module Shujv
     end
 
     def build_pg_dump_command(config, table)
-      env = {}
-      env["PGPASSWORD"] = config[:password] if config[:password]
-
       cmd = ["pg_dump"]
       cmd << "-h" << config[:host] if config[:host]
       cmd << "-p" << config[:port].to_s if config[:port]
@@ -450,7 +470,7 @@ module Shujv
       cmd << "--no-owner"
       cmd << "--no-privileges"
 
-      [env, cmd]
+      cmd
     end
 
     def execute_dump_command(cmd, output_file)
