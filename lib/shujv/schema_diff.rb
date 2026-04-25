@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require "active_record"
+require "erb"
+require "cgi"
 
 module Shujv
   class SchemaDiff
@@ -35,7 +37,9 @@ module Shujv
         removed_tables: [],
         modified_tables: {},
         env1_tables_count: tables1.size,
-        env2_tables_count: tables2.size
+        env2_tables_count: tables2.size,
+        env1_name: env1.to_s,
+        env2_name: env2.to_s
       }
 
       all_tables = (tables1 + tables2).uniq.sort
@@ -105,14 +109,19 @@ module Shujv
 
     def to_html(diff = nil)
       diff ||= compare
+      render_html_template(diff)
+    end
 
-      html = <<~HTML
+    private
+
+    def render_html_template(diff)
+      template = <<~ERB
         <!DOCTYPE html>
         <html lang="en">
         <head>
           <meta charset="UTF-8">
           <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <title>Schema Diff: #{env1} <-> #{env2}</title>
+          <title><%= h("Schema Diff: #{diff[:env1_name]} <-> #{diff[:env2_name]}") %></title>
           <style>
             * { margin: 0; padding: 0; box-sizing: border-box; }
             body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.6; background: #f5f5f5; padding: 20px; }
@@ -154,100 +163,250 @@ module Shujv
           <div class="container">
             <div class="header">
               <h1>Schema Diff Report</h1>
-              <div class="subtitle">Comparing: <strong>#{env1}</strong> vs <strong>#{env2}</strong></div>
+              <div class="subtitle">Comparing: <strong><%= h(diff[:env1_name]) %></strong> vs <strong><%= h(diff[:env2_name]) %></strong></div>
             </div>
             
             <div class="summary">
               <h2>Summary</h2>
               <div class="summary-grid">
                 <div class="summary-item">
-                  <div class="label">Tables in #{env1}</div>
-                  <div class="value">#{diff[:env1_tables_count]}</div>
+                  <div class="label">Tables in <%= h(diff[:env1_name]) %></div>
+                  <div class="value"><%= h(diff[:env1_tables_count]) %></div>
                 </div>
                 <div class="summary-item">
-                  <div class="label">Tables in #{env2}</div>
-                  <div class="value">#{diff[:env2_tables_count]}</div>
+                  <div class="label">Tables in <%= h(diff[:env2_name]) %></div>
+                  <div class="value"><%= h(diff[:env2_tables_count]) %></div>
                 </div>
                 <div class="summary-item added">
                   <div class="label">New Tables</div>
-                  <div class="value">#{diff[:added_tables].size}</div>
+                  <div class="value"><%= h(diff[:added_tables].size) %></div>
                 </div>
                 <div class="summary-item removed">
                   <div class="label">Removed Tables</div>
-                  <div class="value">#{diff[:removed_tables].size}</div>
+                  <div class="value"><%= h(diff[:removed_tables].size) %></div>
                 </div>
                 <div class="summary-item modified">
                   <div class="label">Modified Tables</div>
-                  <div class="value">#{diff[:modified_tables].size}</div>
+                  <div class="value"><%= h(diff[:modified_tables].size) %></div>
                 </div>
               </div>
             </div>
-      HTML
 
-      unless diff[:added_tables].empty?
-        html << <<~HTML
-          <div class="section">
-            <h2>New Tables (only in #{env2})</h2>
-            #{diff[:added_tables].map do |table|
-              <<~TABLE
+            <% unless diff[:added_tables].empty? %>
+            <div class="section">
+              <h2>New Tables (only in <%= h(diff[:env2_name]) %>)</h2>
+              <% diff[:added_tables].each do |table| %>
                 <div class="diff-item">
-                  <div class="table-header added">+ #{table}</div>
+                  <div class="table-header added">+ <%= h(table) %></div>
                   <div class="table-content">
-                    #{table_columns_to_html(env2, table)}
+                    <%= render_table_columns_html(env2, table) %>
                   </div>
                 </div>
-              TABLE
-            end.join}
-          </div>
-        HTML
-      end
+              <% end %>
+            </div>
+            <% end %>
 
-      unless diff[:removed_tables].empty?
-        html << <<~HTML
-          <div class="section">
-            <h2>Removed Tables (only in #{env1})</h2>
-            #{diff[:removed_tables].map do |table|
-              <<~TABLE
+            <% unless diff[:removed_tables].empty? %>
+            <div class="section">
+              <h2>Removed Tables (only in <%= h(diff[:env1_name]) %>)</h2>
+              <% diff[:removed_tables].each do |table| %>
                 <div class="diff-item">
-                  <div class="table-header removed">- #{table}</div>
+                  <div class="table-header removed">- <%= h(table) %></div>
                   <div class="table-content">
-                    #{table_columns_to_html(env1, table)}
+                    <%= render_table_columns_html(env1, table) %>
                   </div>
                 </div>
-              TABLE
-            end.join}
-          </div>
-        HTML
-      end
+              <% end %>
+            </div>
+            <% end %>
 
-      unless diff[:modified_tables].empty?
-        html << <<~HTML
-          <div class="section">
-            <h2>Modified Tables</h2>
-            #{diff[:modified_tables].map do |table, table_diff|
-              <<~TABLE
+            <% unless diff[:modified_tables].empty? %>
+            <div class="section">
+              <h2>Modified Tables</h2>
+              <% diff[:modified_tables].each do |table, table_diff| %>
                 <div class="diff-item">
-                  <div class="table-header modified">~ #{table}</div>
+                  <div class="table-header modified">~ <%= h(table) %></div>
                   <div class="table-content">
-                    #{table_diff_to_html(table_diff)}
+                    <%= render_table_diff_html(table_diff) %>
                   </div>
                 </div>
-              TABLE
-            end.join}
-          </div>
-        HTML
-      end
+              <% end %>
+            </div>
+            <% end %>
 
-      html << <<~HTML
+            <% if diff[:added_tables].empty? && diff[:removed_tables].empty? && diff[:modified_tables].empty? %>
+            <div class="section">
+              <div class="empty">No differences found between the two environments.</div>
+            </div>
+            <% end %>
           </div>
         </body>
         </html>
-      HTML
+      ERB
+
+      renderer = ERB.new(template, trim_mode: "-")
+      context = HtmlContext.new(self, diff)
+      context.instance_eval(renderer.src)
+    end
+
+    class HtmlContext
+      def initialize(schema_diff, diff)
+        @schema_diff = schema_diff
+        @diff = diff
+      end
+
+      def h(text)
+        return "" if text.nil?
+        CGI.escapeHTML(text.to_s)
+      end
+
+      def method_missing(name, *args, &block)
+        if @schema_diff.respond_to?(name, true)
+          @schema_diff.send(name, *args, &block)
+        else
+          super
+        end
+      end
+
+      def respond_to_missing?(name, include_private = false)
+        @schema_diff.respond_to?(name, include_private) || super
+      end
+    end
+
+    def render_table_columns_html(env, table)
+      columns = get_columns(env, table)
+      indexes = get_indexes(env, table)
+
+      html = +""
+      html << "<div style='margin-bottom: 15px;'><strong>Columns:</strong></div>"
+      
+      columns.each do |name, col|
+        details = []
+        details << "NOT NULL" unless col[:null]
+        details << "default: #{col[:default]}" if col[:default]
+        details << "limit: #{col[:limit]}" if col[:limit]
+        details_str = details.empty? ? "" : " (#{details.join(', ')})"
+        
+        html << "<div class='column-diff'>" \
+                 "<span class='name'>#{h(name)}</span>" \
+                 "<span class='type'>#{h(col[:sql_type])}</span>" \
+                 "<span class='details'>#{h(details_str)}</span>" \
+                 "</div>"
+      end
+
+      unless indexes.empty?
+        html << "<div style='margin: 20px 0 10px 0;'><strong>Indexes:</strong></div>"
+        indexes.each do |name, idx|
+          cols = idx[:columns].join(', ')
+          unique = idx[:unique] ? " UNIQUE" : ""
+          
+          html << "<div class='column-diff'>" \
+                   "<span class='name'>#{h(name)}</span>" \
+                   "<span class='type'>INDEX#{h(unique)}</span>" \
+                   "<span class='details'>(#{h(cols)})</span>" \
+                   "</div>"
+        end
+      end
 
       html
     end
 
-    private
+    def render_table_diff_html(table_diff)
+      html = +""
+
+      if table_diff[:columns]
+        html << "<div style='margin-bottom: 10px;'><strong>Columns:</strong></div>"
+        table_diff[:columns].each do |col_name, col_diff|
+          case col_diff[:type]
+          when :added
+            col = col_diff[:column]
+            details = []
+            details << "NOT NULL" unless col[:null]
+            details << "default: #{col[:default]}" if col[:default]
+            details << "limit: #{col[:limit]}" if col[:limit]
+            details_str = details.empty? ? "" : " (#{details.join(', ')})"
+            
+            html << "<div class='column-diff added'>" \
+                     "<span class='symbol'>+</span>" \
+                     "<span class='name'>#{h(col_name)}</span>" \
+                     "<span class='type'>#{h(col[:sql_type])}</span>" \
+                     "<span class='details'>#{h(details_str)}</span>" \
+                     "</div>"
+          when :removed
+            col = col_diff[:column]
+            details = []
+            details << "NOT NULL" unless col[:null]
+            details << "default: #{col[:default]}" if col[:default]
+            details << "limit: #{col[:limit]}" if col[:limit]
+            details_str = details.empty? ? "" : " (#{details.join(', ')})"
+            
+            html << "<div class='column-diff removed'>" \
+                     "<span class='symbol'>-</span>" \
+                     "<span class='name'>#{h(col_name)}</span>" \
+                     "<span class='type'>#{h(col[:sql_type])}</span>" \
+                     "<span class='details'>#{h(details_str)}</span>" \
+                     "</div>"
+          when :modified
+            changes_html = col_diff[:changes].map do |c|
+              "#{h(c[:attribute])}: <span class='old'>#{h(c[:from])}</span> → <span class='new'>#{h(c[:to])}</span>"
+            end.join(", ")
+            
+            html << "<div class='column-diff modified'>" \
+                     "<span class='symbol'>~</span>" \
+                     "<span class='name'>#{h(col_name)}</span>" \
+                     "<span class='details'>#{changes_html}</span>" \
+                     "</div>"
+          end
+        end
+      end
+
+      if table_diff[:indexes]
+        html << "<div style='margin: 20px 0 10px 0;'><strong>Indexes:</strong></div>"
+        table_diff[:indexes].each do |idx_name, idx_diff|
+          case idx_diff[:type]
+          when :added
+            idx = idx_diff[:index]
+            cols = idx[:columns].join(', ')
+            unique = idx[:unique] ? " UNIQUE" : ""
+            
+            html << "<div class='column-diff added'>" \
+                     "<span class='symbol'>+</span>" \
+                     "<span class='name'>#{h(idx_name)}</span>" \
+                     "<span class='type'>INDEX#{h(unique)}</span>" \
+                     "<span class='details'>(#{h(cols)})</span>" \
+                     "</div>"
+          when :removed
+            idx = idx_diff[:index]
+            cols = idx[:columns].join(', ')
+            unique = idx[:unique] ? " UNIQUE" : ""
+            
+            html << "<div class='column-diff removed'>" \
+                     "<span class='symbol'>-</span>" \
+                     "<span class='name'>#{h(idx_name)}</span>" \
+                     "<span class='type'>INDEX#{h(unique)}</span>" \
+                     "<span class='details'>(#{h(cols)})</span>" \
+                     "</div>"
+          when :modified
+            changes_html = idx_diff[:changes].map do |c|
+              "#{h(c[:attribute])}: <span class='old'>#{h(c[:from])}</span> → <span class='new'>#{h(c[:to])}</span>"
+            end.join(", ")
+            
+            html << "<div class='column-diff modified'>" \
+                     "<span class='symbol'>~</span>" \
+                     "<span class='name'>#{h(idx_name)}</span>" \
+                     "<span class='details'>#{changes_html}</span>" \
+                     "</div>"
+          end
+        end
+      end
+
+      html
+    end
+
+    def h(text)
+      return "" if text.nil?
+      CGI.escapeHTML(text.to_s)
+    end
 
     def validate_environments!
       unless env1_config
@@ -413,87 +572,6 @@ module Shujv
       end
 
       output.join("\n")
-    end
-
-    def table_columns_to_html(env, table)
-      columns = get_columns(env, table)
-      indexes = get_indexes(env, table)
-
-      html = ""
-      html << "<div style='margin-bottom: 15px;'><strong>Columns:</strong></div>"
-      columns.each do |name, col|
-        details = []
-        details << "NOT NULL" unless col[:null]
-        details << "default: #{col[:default]}" if col[:default]
-        details << "limit: #{col[:limit]}" if col[:limit]
-        details_str = details.empty? ? "" : " (#{details.join(', ')})"
-        html << "<div class='column-diff'><span class='name'>#{name}</span><span class='type'>#{col[:sql_type]}</span><span class='details'>#{details_str}</span></div>"
-      end
-
-      unless indexes.empty?
-        html << "<div style='margin: 20px 0 10px 0;'><strong>Indexes:</strong></div>"
-        indexes.each do |name, idx|
-          cols = idx[:columns].join(', ')
-          unique = idx[:unique] ? " UNIQUE" : ""
-          html << "<div class='column-diff'><span class='name'>#{name}</span><span class='type'>INDEX#{unique}</span><span class='details'>(#{cols})</span></div>"
-        end
-      end
-
-      html
-    end
-
-    def table_diff_to_html(table_diff)
-      html = ""
-
-      if table_diff[:columns]
-        html << "<div style='margin-bottom: 10px;'><strong>Columns:</strong></div>"
-        table_diff[:columns].each do |col_name, col_diff|
-          case col_diff[:type]
-          when :added
-            col = col_diff[:column]
-            details = []
-            details << "NOT NULL" unless col[:null]
-            details << "default: #{col[:default]}" if col[:default]
-            details << "limit: #{col[:limit]}" if col[:limit]
-            details_str = details.empty? ? "" : " (#{details.join(', ')})"
-            html << "<div class='column-diff added'><span class='symbol'>+</span><span class='name'>#{col_name}</span><span class='type'>#{col[:sql_type]}</span><span class='details'>#{details_str}</span></div>"
-          when :removed
-            col = col_diff[:column]
-            details = []
-            details << "NOT NULL" unless col[:null]
-            details << "default: #{col[:default]}" if col[:default]
-            details << "limit: #{col[:limit]}" if col[:limit]
-            details_str = details.empty? ? "" : " (#{details.join(', ')})"
-            html << "<div class='column-diff removed'><span class='symbol'>-</span><span class='name'>#{col_name}</span><span class='type'>#{col[:sql_type]}</span><span class='details'>#{details_str}</span></div>"
-          when :modified
-            changes = col_diff[:changes].map { |c| "#{c[:attribute]}: <span class='old'>#{c[:from]}</span> → <span class='new'>#{c[:to]}</span>" }.join(", ")
-            html << "<div class='column-diff modified'><span class='symbol'>~</span><span class='name'>#{col_name}</span><span class='details'>#{changes}</span></div>"
-          end
-        end
-      end
-
-      if table_diff[:indexes]
-        html << "<div style='margin: 20px 0 10px 0;'><strong>Indexes:</strong></div>"
-        table_diff[:indexes].each do |idx_name, idx_diff|
-          case idx_diff[:type]
-          when :added
-            idx = idx_diff[:index]
-            cols = idx[:columns].join(', ')
-            unique = idx[:unique] ? " UNIQUE" : ""
-            html << "<div class='column-diff added'><span class='symbol'>+</span><span class='name'>#{idx_name}</span><span class='type'>INDEX#{unique}</span><span class='details'>(#{cols})</span></div>"
-          when :removed
-            idx = idx_diff[:index]
-            cols = idx[:columns].join(', ')
-            unique = idx[:unique] ? " UNIQUE" : ""
-            html << "<div class='column-diff removed'><span class='symbol'>-</span><span class='name'>#{idx_name}</span><span class='type'>INDEX#{unique}</span><span class='details'>(#{cols})</span></div>"
-          when :modified
-            changes = idx_diff[:changes].map { |c| "#{c[:attribute]}: <span class='old'>#{c[:from]}</span> → <span class='new'>#{c[:to]}</span>" }.join(", ")
-            html << "<div class='column-diff modified'><span class='symbol'>~</span><span class='name'>#{idx_name}</span><span class='details'>#{changes}</span></div>"
-          end
-        end
-      end
-
-      html
     end
 
     def colorize(text, color)
