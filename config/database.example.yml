@@ -1,0 +1,50 @@
+# Shujv Database Configuration
+# This file contains database connection configurations for different environments.
+# Supported adapters: mysql, mysql2, postgresql, pg, redis, sqlite3
+
+default: &default
+  adapter: postgresql
+  host: localhost
+  port: 5432
+  username: postgres
+  password: <%= ENV['DB_PASSWORD'] %>
+  encoding: utf8
+  pool: 5
+  timeout: 5000
+
+development:
+  <<: *default
+  database: shujv_development
+
+test:
+  <<: *default
+  database: shujv_test
+
+production:
+  <<: *default
+  host: <%= ENV['DB_HOST'] || 'localhost' %>
+  database: shujv_production
+  pool: 10
+
+mysql_example:
+  adapter: mysql2
+  host: localhost
+  port: 3306
+  database: shujv_mysql
+  username: root
+  password: secret
+  encoding: utf8mb4
+
+redis_example:
+  adapter: redis
+  host: localhost
+  port: 6379
+  password: <%= ENV['REDIS_PASSWORD'] %>
+  database: 0
+  namespace: shujv
+
+sqlite3_example:
+  adapter: sqlite3
+  database: db/development.sqlite3
+  pool: 5
+  timeout: 5000

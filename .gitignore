@@ -1,5 +1,56 @@
-# Object file
-*.o
+# Ruby
+*.gem
+*.rbc
+Gemfile.lock
+.bundle
+vendor/bundle
+/vendor/ruby/
 
-# Ada Library Information
-*.ali
+# Documentation
+/doc/
+/rdoc/
+
+# Environment
+.env
+.env.development.local
+.env.test.local
+.env.production.local
+.env.local
+
+# Database
+*.sqlite3
+*.sqlite3-journal
+/db/*.sqlite3
+/db/*.sqlite3-*
+
+# Backups
+/db/backups/
+
+# Logs
+/log/*.log
+/log/
+/tmp/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets
+config/database.yml
+config/schedule.rb
+config/schedule.yml
+*.key
+*.pem
+
+# Test coverage
+coverage/
+
+# Debug
+*.pid
